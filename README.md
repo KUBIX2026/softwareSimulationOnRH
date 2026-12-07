@@ -1,78 +1,20 @@
 FEMTORV32 / FEMTOSOC: a minimalistic RISC-V CPU 
 ===============================================
 
-![](FemtoRV/TUTORIALS/Images/IceStick_hello.gif)
+Este repositorio es una adapatación para las necesidades de la consola y la nueva pantalla hub75 como integración principal.
+El proyecto busca brindar una simulación lo más cercana al hardware. Esto se realiza al simular con ayuda de `verilator` la generación de código c++ a partir de código verilog.
 
-_(Everything can fit on the IceStick < 1280 LUTs)_
- 
-Quick links:
-- [IceStick tutorial](TUTORIALS/IceStick.md)
-- [IceBreaker tutorial](TUTORIALS/IceBreaker.md)
-- [ULX3S tutorial](TUTORIALS/ULX3S.md)
-- [ECP5 eval board tutorial](TUTORIALS/ECP5_EVN.md)
-- [FOMU tutorial](TUTORIALS/FOMU.md)
-- [ARTY tutorial](TUTORIALS/arty.md)
-- [LiteX tutorial](https://github.com/BrunoLevy/learn-fpga/tree/master/LiteX)
-- [Ice4Pi tutorial](TUTORIALS/Ice4Pi.md)
-- [Adding a new board](TUTORIALS/newboard.md)
-- [More documentation...](TUTORIALS/README.md)
+La simulación es una copia fiel del ciclo y periféricos generados en todo el hardware. Esto tiene consecuencias severas en el rendimiento, pero asegura que si corre en el simulador corre en el hardware.
 
-External links:
-- [A tutorial on YouTube by Shawn Hymel](https://www.youtube.com/watch?v=gJno9TloDj8)
-- [A tutorial on YouTube (episode 2)](https://t.co/MG9aPi1l3h)
+El proyecto cuenta con todas las características que hacen del repo del femtosoc un buen proyecto fácil de entender en arquitectura y muy modeable. Añadiendo para el caso de la ICEBREAKER un módulo de simProg al software, donde carga el archivo generado a una memoria flash virtual para ser leida por el procesador simulado.
 
-Features
---------
+Cuenta con los típicos comandos de BENCH y establece las clases de hub75 y de nes controller.
 
-- Comes in different variants: quark (RV32I), electron (RV32IM),
-  intermissum (RV32IM + irq), gracilis (RV32IMC + irq), 
-  petitbateau (RV32IMFC + irq).
-- Synthesis using the freeware tools (Yosys and nextpnr).    
-- Main goal: to be used for teaching, easy to read, fitting on the ICEstick, 
-      fun demos (graphics), equip students for approx. $40.
-- Disclaimer: I'm no FPGA expert, please feel free to comment, to
-      give me some advice !
-- Runs at 80MHz on the ICEStick and on the ULX3S.
-- 6kb RAM (ICEStick) or 256kb (ULX3S)
-- Firmware can be generated with gnu RISC-V toolsuite (script included), in C or in assembly.
-- SOC memory-mapped device drivers and hardware for UART, built-in LEDs, OLed display, led matrix.
-- femtolibC, femtoGL (everything fits in 6kb).
-- includes @ultraembedded's fat_io_lib (access to FAT filesystem on SDCards).
-- "femtOS" virtual output support: redirects printf() to UART, OLED screen (or led matrix, WIP).
-- many RISC-V assembly and C demo programs, including graphics for the OLED display.
-- now directly available in [LiteX](https://github.com/enjoy-digital/litex), 
-  see [tutorial](https://github.com/BrunoLevy/learn-fpga/blob/master/FemtoRV/TUTORIALS/litex.md)
+# Simulador
+https://github.com/user-attachments/assets/f58a15f8-5c3d-4ebf-8829-9e55a288d37a
 
-LUT count (FemtoRV32 + FemtoSOC)
---------------------------------
-
-Statistics measured with ICE40/IceStick target. 
-
-| Parameter            | value1 | value2 | value3 |
-|----------------------|--------|--------|--------|
-| NRV_TWO_STAGE_SHIFTER| ON     | OFF    | OFF    |
-| NRV_NEGATIVE_RESET   | OFF    | OFF    | OFF    |
-| NRV_IO_LEDS          | ON     | ON     | ON     |
-| NRV_IO_UART          | ON     | ON     | OFF    |
-| NRV_IO_SSD1351       | OFF    | OFF    | OFF    |
-| NRV_IO_MAX7219       | OFF    | OFF    | OFF    |
-| NRV_IO_SPI_FLASH     | OFF    | OFF    | OFF    |
-| NRV_FREQ             | 50     | 50     | 50     | 
-| NRV_RAM              | 6144   | 6144   | 1024   |
-| NRV_COUNTERS         | OFF    | OFF    | OFF    |
-| NRV_COUNTERS_64      | OFF    | OFF    | OFF    |
-| NRV_RV32M            | OFF    | OFF    | OFF    |
-|                      |        |        |        |
-| LUT count            | 1180   | 1140   | 980    |
-
-First column is a standard configuration for IceStick (UART and LED configured, 6Kb RAM, two-level shifter). This
-corresponds to the second line of the Dhrystones test. Second column measures the impact of the two-level shifter
-(eats up 40 LUTs). Third column is a minimalistic configuration, with no peripheral (just LEDs) and minimal RAM,
-to have an idea of how many LUTs the processor alone uses (less than 1000, achievement unlocked !).
-
-FemtoRV32 makes a compromise between complexity (the sources fit in 1000 lines of Verilog and - I think - are easy to read),
-LUT count (1000 is also the magic number here) and performance (around 1000 Dhrystones/s/MHz, most instructions take between
-2 and 3 cycles). 
+# Hardware real
+https://github.com/user-attachments/assets/3bf10668-8d70-4475-a66e-834ffb42e749
 
 FemtoRV32 License
 -----------------
