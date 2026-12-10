@@ -242,9 +242,8 @@ void tetris_render(void) {
 
 void tetris_pause(void) {
   /* Reuse Pong's exact pause artwork and text. */
-  cleanLayer(LAYER_BG);
   cleanLayer(LAYER_SPRITE);
-  draw_background(pongPause);
+  draw_bg_image(&pongPause);
 }
 
 void tetris_game_over(void) {
