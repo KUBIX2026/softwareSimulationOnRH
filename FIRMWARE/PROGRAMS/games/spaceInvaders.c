@@ -531,7 +531,8 @@ static void si_draw_shield(int s) {
   for (int y = 0; y < SI_SHIELD_H; y++)
     for (int x = 0; x < SI_SHIELD_W; x++) {
       int px = si_shield_x(s) + x, py = SI_SHIELD_Y + y, i = y * SI_SHIELD_W + x;
-      uint16_t c = si_shield_solid(s, i) ? siBunker[i] : siField[py * 64 + px];
+      uint16_t c =
+          si_shield_solid(s, i) ? siBunker[i] : bg_image_pixel(&siField, px, py);
       hub75_draw_pixel(LAYER_BG, (uint8_t)px, (uint8_t)py, c);
     }
 }
@@ -712,7 +713,7 @@ static void si_draw_changes(void) {
 }
 
 static void si_draw_all(void) {
-  draw_background(siField);
+  draw_bg_image(&siField);
   for (int s = 0; s < SI_SHIELDS; s++) {
     si_draw_shield(s);
     si_shield_dirty[s] = 0;
@@ -800,25 +801,23 @@ void si_render(void) {
   }
 }
 
+/* draw_bg_image pinta toda la capa de fondo: no hace falta limpiarla antes. */
 void si_mode_menu(void) {
-  cleanLayer(LAYER_BG);
   cleanLayer(LAYER_SPRITE);
-  draw_background(siMenu);
+  draw_bg_image(&siMenu);
 }
 
 void si_pause(void) {
   /* La pausa limpia las dos capas: al volver se redibuja todo. */
   si_needs_full_render = 1;
-  cleanLayer(LAYER_BG);
   cleanLayer(LAYER_SPRITE);
-  draw_background(siPause); /* A RESUME, B QUIT */
+  draw_bg_image(&siPause); /* A RESUME, B QUIT */
 }
 
 void si_over(void) {
   char score[12] = "SCORE ";
   font3x5_append_number(score, (uint16_t)si_score);
-  cleanLayer(LAYER_BG);
   cleanLayer(LAYER_SPRITE);
-  draw_background(siGameOver); /* A RETRY, B QUIT */
+  draw_bg_image(&siGameOver); /* A RETRY, B QUIT */
   text_draw_centered(LAYER_SPRITE, SI_SCORE_BAND_Y, score, COLOR_WHITE, 1);
 }
