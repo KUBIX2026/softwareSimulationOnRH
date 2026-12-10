@@ -1,6 +1,6 @@
 #pragma once
-/* Snake: menu de modos y pausa, en RGB444 (0xF0F = transparente).
- * Generado con TOOLS/img2hex.py desde ASSETS/snake*.png. */
+/* Snake: menu de modos y pausa, en RGB444. Salen de ASSETS/snake*.png con
+ * FIRMWARE/TOOLS/img2hex.py y se guardan por partes (include/bg_image.h). */
 #include <stdint.h>
 #include "include/bg_image.h"
 

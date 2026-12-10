@@ -1,6 +1,7 @@
 #pragma once
 /* Space Invaders: sprites, fondo y pantallas, en RGB444 (0xF0F = transparente).
- * Generado con TOOLS/img2hex.py desde ASSETS/si*.png. */
+ * Salen de ASSETS/si*.png con FIRMWARE/TOOLS/img2hex.py; los fondos de 64x64
+ * se guardan por partes (include/bg_image.h). */
 #include <stdint.h>
 #include "include/bg_image.h"
 
