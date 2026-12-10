@@ -47,21 +47,43 @@ static volatile uint8_t q_tail = 0;
 static const uint8_t bit_to_key[BTN_COUNT] = {
     BTN_A, BTN_B, 0, BTN_START, BTN_UP, BTN_DOWN, BTN_LEFT, BTN_RIGHT};
 
-void __attribute__((interrupt)) isr(void) {
-  static uint8_t prev = 0;
-  uint8_t p = IO_IN(IO_BUTTONS) & 0xFF;
-  uint8_t rising = p & ~prev;
-  prev = p;
+// Encola una tecla si hay sitio en la cola (descarta si esta llena).
+static void key_push(uint8_t key) {
+  uint8_t next = (q_head + 1) & (QSIZE - 1);
+  if (next != q_tail) {
+    key_queue[q_head] = key;
+    q_head = next;
+  }
+}
+
+// Los botones de accion siguen siendo eventos por flanco: una pulsacion de A,
+// B o Start no debe repetirse mientras se mantiene la tecla.
+static void enqueue_rising(uint8_t cur, uint8_t *prev) {
+  uint8_t rising = cur & (uint8_t)~*prev;
+  *prev = cur;
 
   for (int i = 0; i < BTN_COUNT; i++) {
-    if ((rising & (1u << i)) && bit_to_key[i]) {
-      uint8_t next = (q_head + 1) & (QSIZE - 1);
-      if (next != q_tail) {
-        key_queue[q_head] = bit_to_key[i];
-        q_head = next;
-      }
-    }
+    if ((rising & (1u << i)) && bit_to_key[i])
+      key_push(bit_to_key[i]);
   }
+}
+
+// Las direcciones se repiten mientras siguen presionadas. El periferico NES
+// genera una interrupcion periodica por lectura, por lo que esto implementa
+// el mismo auto-repeat que el teclado PS/2 de KUBIX sin cambiar GameOps.
+static void enqueue_held(uint8_t cur) {
+  const uint8_t held_mask = (1u << 4) | (1u << 5) | (1u << 6) | (1u << 7);
+  for (int i = 4; i < BTN_COUNT; i++) {
+    if ((cur & held_mask & (1u << i)) && bit_to_key[i])
+      key_push(bit_to_key[i]);
+  }
+}
+
+void __attribute__((interrupt)) isr(void) {
+  static uint8_t prev = 0;
+  uint8_t p = (uint8_t)(IO_IN(IO_BUTTONS) & 0xFF);
+
+  enqueue_rising(p, &prev);
 }
 
 static int key_pop(void) {
@@ -70,6 +92,19 @@ static int key_pop(void) {
   int key = key_queue[q_tail];
   q_tail = (q_tail + 1) & (QSIZE - 1);
   return key;
+}
+
+/* Poll held directions in firmware instead of changing the NES RTL. */
+static void poll_held(void) {
+  static uint64_t next_repeat_ms = 0;
+  if (screen != GAME)
+    return;
+
+  uint64_t now = milliseconds();
+  if (now < next_repeat_ms)
+    return;
+  next_repeat_ms = now + 40;
+  enqueue_held((uint8_t)(IO_IN(IO_BUTTONS) & 0xFF));
 }
 
 static const uint16_t *menu_asset_for(int index) {
@@ -267,14 +302,8 @@ void render(void) {
   }
 
   case MODE_SELECTOR: {
-    const int pong_row_y[NUM_MODES] = {32, 41, 50};
-    const int artwork_row_y[NUM_MODES] = {27, 36, 44};
-    /* Pong, Snake y Space Invaders tienen sus opciones en las filas 32, 41
-     * y 50 */
-    const int *row_y = (gameIndex == PONG || gameIndex == SNAKE ||
-                        gameIndex == SPACE_INVADERS)
-                           ? pong_row_y
-                           : artwork_row_y;
+    /* Todos los menus usan las mismas filas que Pong. */
+    const int mode_row_y[NUM_MODES] = {32, 41, 50};
     static int8_t old_arrow_y = 32;
 
     if (bg_menu == 0) {
@@ -284,12 +313,12 @@ void render(void) {
         cleanLayer(LAYER_BG);
         draw_background(menu_asset_for(gameIndex));
       }
-      old_arrow_y = row_y[modeIndex];
+      old_arrow_y = mode_row_y[modeIndex];
       bg_menu = 1;
     }
 
-    move_sprite(5, old_arrow_y, 5, row_y[modeIndex], 3, 5, selectArrow);
-    old_arrow_y = row_y[modeIndex];
+    move_sprite(5, old_arrow_y, 5, mode_row_y[modeIndex], 3, 5, selectArrow);
+    old_arrow_y = mode_row_y[modeIndex];
     break;
   }
 
@@ -328,6 +357,7 @@ int main(void) {
 
   static uint32_t next_dbg = 0;
   for (;;) {
+    poll_held();
     int key = key_pop();
     if (key) {
       handle_key(key);

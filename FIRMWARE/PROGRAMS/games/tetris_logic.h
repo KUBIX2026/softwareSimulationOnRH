@@ -20,6 +20,7 @@ enum {
   TETRIS_DAS_REPETICION = 3,  /* cuadros entre repeticiones */
   TETRIS_BLOQUEO_FRAMES = 8,  /* cuadros de gracia antes de fijar la pieza */
   TETRIS_BLOQUEO_REINICIOS = 15,
+  /* 2 cuadros = 40 ms, 2.5 veces mas rapido que los 5 cuadros iniciales. */
   TETRIS_CAIDA_SUAVE_FRAMES = 2
 };
 
