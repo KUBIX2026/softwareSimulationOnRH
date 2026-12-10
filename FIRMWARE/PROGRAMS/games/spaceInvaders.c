@@ -31,7 +31,7 @@
 #define SI_LIFE_W 5
 #define SI_LIFE_H 3
 #define SI_SHOT_H 3
-#define SI_SHOT_SPEED 2 /* px por paso */
+#define SI_SHOT_SPEED 1 /* px por paso; eran 2, en el panel se veia muy rapido */
 #define SI_DYING_STEPS 70
 #define SI_ALIEN_SHOTS 3
 #define SI_ALIEN_SHOT_W 2
