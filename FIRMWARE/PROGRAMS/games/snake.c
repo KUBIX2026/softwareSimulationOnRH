@@ -2,9 +2,16 @@
 
 #define SNAKE_TICK_MS 20 /* GAME_TICK_MS de main.c */
 #define SNAKE_CELL 2
-#define SNAKE_GRID_W 32
-#define SNAKE_GRID_H 29
-#define SNAKE_GRID_Y 6 /* fila de pixeles donde empieza el tablero */
+#define SNAKE_GRID_W 31
+#define SNAKE_GRID_H 28
+/* Pixel donde empieza el tablero. Alrededor va un marco blanco de 1 pixel
+ * (columnas 0 y 63, filas 6 y 63); los bordes se traspasan. */
+#define SNAKE_GRID_X 1
+#define SNAKE_GRID_Y 7
+#define SNAKE_FRAME_X (SNAKE_GRID_X - 1)
+#define SNAKE_FRAME_Y (SNAKE_GRID_Y - 1)
+#define SNAKE_FRAME_W (SNAKE_GRID_W * SNAKE_CELL + 2)
+#define SNAKE_FRAME_H (SNAKE_GRID_H * SNAKE_CELL + 2)
 /* Largo maximo: el programa tiene poca RAM (6 KB en el simulador). Al
  * llegar aqui la serpiente deja de crecer, pero sigue sumando puntos. */
 #define SNAKE_MAX_LENGTH 256
@@ -15,7 +22,7 @@
 #define SNAKE_STEP_FASTER_MS 3 /* cuanto se acelera con cada manzana */
 
 /* Colores RGB444 (los de los sprites de Snake de software_juegos). */
-#define SNAKE_COLOR_FIELD 0x111
+#define SNAKE_COLOR_BORDER COLOR_WHITE
 #define SNAKE_COLOR_HEAD 0xFFB
 #define SNAKE_COLOR_BODY 0x0F7
 #define SNAKE_COLOR_APPLE 0xF10
@@ -69,7 +76,7 @@ static int snake_on_body(SnakeCell c) {
 }
 
 /* Pone la manzana en una casilla libre al azar. La serpiente ocupa a lo sumo
- * 256 de las 928 casillas, asi que casi siempre sale al primer intento. */
+ * 256 de las 868 casillas, asi que casi siempre sale al primer intento. */
 static void snake_place_apple(void) {
   SnakeCell c;
   do {
@@ -146,8 +153,8 @@ static int snake_step(void) {
 /* ---------------------------------------------------------------- dibujo */
 
 static void snake_draw_cell(SnakeCell c, uint32_t color) {
-  fill_rect(LAYER_SPRITE, c.x * SNAKE_CELL, SNAKE_GRID_Y + c.y * SNAKE_CELL,
-            SNAKE_CELL, SNAKE_CELL, color);
+  fill_rect(LAYER_SPRITE, SNAKE_GRID_X + c.x * SNAKE_CELL,
+            SNAKE_GRID_Y + c.y * SNAKE_CELL, SNAKE_CELL, SNAKE_CELL, color);
 }
 
 /* Puntaje a la izquierda y record a la derecha de la franja de arriba. */
@@ -163,9 +170,16 @@ static void snake_draw_score(void) {
 }
 
 static void snake_draw_all(void) {
-  fill_rect(LAYER_BG, 0, 0, 64, SNAKE_GRID_Y, COLOR_BLACK);
-  fill_rect(LAYER_BG, 0, SNAKE_GRID_Y, 64, 64 - SNAKE_GRID_Y,
-            SNAKE_COLOR_FIELD);
+  /* Fondo negro con el marco blanco del tablero. */
+  fill_rect(LAYER_BG, 0, 0, 64, 64, COLOR_BLACK);
+  fill_rect(LAYER_BG, SNAKE_FRAME_X, SNAKE_FRAME_Y, SNAKE_FRAME_W, 1,
+            SNAKE_COLOR_BORDER);
+  fill_rect(LAYER_BG, SNAKE_FRAME_X, SNAKE_FRAME_Y + SNAKE_FRAME_H - 1,
+            SNAKE_FRAME_W, 1, SNAKE_COLOR_BORDER);
+  fill_rect(LAYER_BG, SNAKE_FRAME_X, SNAKE_FRAME_Y, 1, SNAKE_FRAME_H,
+            SNAKE_COLOR_BORDER);
+  fill_rect(LAYER_BG, SNAKE_FRAME_X + SNAKE_FRAME_W - 1, SNAKE_FRAME_Y, 1,
+            SNAKE_FRAME_H, SNAKE_COLOR_BORDER);
   cleanLayer(LAYER_SPRITE);
   for (int i = 1; i < snake_length; i++)
     snake_draw_cell(snake_body[i], SNAKE_COLOR_BODY);
