@@ -10,12 +10,14 @@
 
 #define SI_HUD_H 7 /* franja de arriba con el puntaje y las vidas */
 #define SI_ROWS 4
-#define SI_COLS 6
+#define SI_COLS 5 /* eran 6: con una columna menos la pantalla se ve menos llena */
 #define SI_ALIEN_W 7
 #define SI_ALIEN_H 5
-#define SI_PITCH_X 9
+#define SI_PITCH_X 10 /* eran 9: 3 px libres entre columnas en vez de 2 */
 #define SI_PITCH_Y 7
-#define SI_FORMATION_X 6
+/* La formacion empieza centrada: (64 - 47) / 2 = 8 con 5 columnas. */
+#define SI_FORMATION_W ((SI_COLS - 1) * SI_PITCH_X + SI_ALIEN_W)
+#define SI_FORMATION_X ((64 - SI_FORMATION_W) / 2)
 #define SI_FORMATION_Y 14
 #define SI_DROP 3
 #define SI_MARCH_MIN 4
