@@ -269,18 +269,17 @@ void snake_render(void) {
   }
 }
 
+/* draw_bg_image pinta toda la capa de fondo: no hace falta limpiarla antes. */
 void snake_mode_menu(void) {
-  cleanLayer(LAYER_BG);
   cleanLayer(LAYER_SPRITE);
-  draw_background(snakeMenu);
+  draw_bg_image(&snakeMenu);
 }
 
 void snake_pause(void) {
   /* La pausa limpia las dos capas: al volver se redibuja todo. */
   snake_needs_full_render = 1;
-  cleanLayer(LAYER_BG);
   cleanLayer(LAYER_SPRITE);
-  draw_background(snakePause); /* A RESUME, B QUIT */
+  draw_bg_image(&snakePause); /* A RESUME, B QUIT */
 }
 
 void snake_over(void) {

@@ -252,7 +252,7 @@ void render(void) {
 
   switch (screen) {
   case WATING:
-    draw_background(waitingScreen);
+    draw_bg_image(&waitingScreen);
     break;
 
   case GAMES_MENU: {

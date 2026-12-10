@@ -256,13 +256,13 @@ int pong_tick(void) {
 }
 
 void pong_mode_menu(void) {
-  cleanLayer(LAYER_BG);
+  /* draw_bg_image paints the whole background layer. */
   cleanLayer(LAYER_SPRITE);
-  draw_background(pongMenu);
+  draw_bg_image(&pongMenu);
 }
 
 static void draw_court(void) {
-  fill_rect(LAYER_BG, 0, 0, PONG_WIDTH, PONG_HEIGHT, 0x001);
+  fill_rect(LAYER_BG, 0, 0, PONG_WIDTH, PONG_HEIGHT, COLOR_BLACK);
   for (int y = 0; y < PONG_HEIGHT; y += 4)
     fill_rect(LAYER_BG, PONG_WIDTH / 2, y, 1, 2, COLOR_WHITE);
 }
@@ -270,9 +270,8 @@ static void draw_court(void) {
 void pong_pause(void) {
   /* The pause screen clears both layers; redraw the complete court on resume. */
   needs_full_render = 1;
-  cleanLayer(LAYER_BG);
   cleanLayer(LAYER_SPRITE);
-  draw_background(pongPause);
+  draw_bg_image(&pongPause);
 }
 
 static const uint16_t * const score_digits[10] = {

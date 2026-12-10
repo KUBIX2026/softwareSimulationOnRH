@@ -10,12 +10,14 @@
 
 #define SI_HUD_H 7 /* franja de arriba con el puntaje y las vidas */
 #define SI_ROWS 4
-#define SI_COLS 6
+#define SI_COLS 5 /* eran 6: con una columna menos la pantalla se ve menos llena */
 #define SI_ALIEN_W 7
 #define SI_ALIEN_H 5
-#define SI_PITCH_X 9
+#define SI_PITCH_X 10 /* eran 9: 3 px libres entre columnas en vez de 2 */
 #define SI_PITCH_Y 7
-#define SI_FORMATION_X 6
+/* La formacion empieza centrada: (64 - 47) / 2 = 8 con 5 columnas. */
+#define SI_FORMATION_W ((SI_COLS - 1) * SI_PITCH_X + SI_ALIEN_W)
+#define SI_FORMATION_X ((64 - SI_FORMATION_W) / 2)
 #define SI_FORMATION_Y 14
 #define SI_DROP 3
 #define SI_MARCH_MIN 4
@@ -29,7 +31,7 @@
 #define SI_LIFE_W 5
 #define SI_LIFE_H 3
 #define SI_SHOT_H 3
-#define SI_SHOT_SPEED 2 /* px por paso */
+#define SI_SHOT_SPEED 1 /* px por paso; eran 2, en el panel se veia muy rapido */
 #define SI_DYING_STEPS 70
 #define SI_ALIEN_SHOTS 3
 #define SI_ALIEN_SHOT_W 2
@@ -89,6 +91,7 @@ static int si_lives;
 static int si_score;
 static SiShot si_shot;
 static int si_fire_request; /* A se presiono desde el ultimo paso */
+static int si_fire_held;    /* A sigue mantenido desde una pulsacion real */
 static SiFormation si_aliens;
 static SiShot si_alien_shots[SI_ALIEN_SHOTS];
 static int si_alien_shot_timer;
@@ -315,14 +318,15 @@ static void si_move_shot(void) {
 }
 
 /* Botones presionados ahora, tal como los guarda el hardware del mando en su
- * registro (nes_top.v): bit 0 A, 4 arriba, 6 izquierda, 7 derecha. */
+ * registro (nes_top.v): bit 0 A, 6 izquierda, 7 derecha. */
 #define SI_HELD_A 0x01
-#define SI_HELD_UP 0x10
 #define SI_HELD_LEFT 0x40
 #define SI_HELD_RIGHT 0x80
 
-/* Lee el mando: izquierda/derecha mantenidas mueven 1 px por paso y A (o
- * arriba) mantenido dispara. Un solo disparo de la nave a la vez. */
+/* Lee el mando: izquierda/derecha mantenidas mueven 1 px por paso y A dispara.
+ * Mantener A sigue disparando, pero solo despues de una pulsacion real (la
+ * que llega a si_input): si el mando marca A como presionado sin que nadie lo
+ * toque, la nave no dispara sola. Un solo disparo de la nave a la vez. */
 static void si_update_ship(void) {
   uint32_t held = IO_IN(IO_BUTTONS);
   int left = (held & SI_HELD_LEFT) != 0, right = (held & SI_HELD_RIGHT) != 0;
@@ -330,8 +334,11 @@ static void si_update_ship(void) {
     si_ship_x--;
   if (right && !left && si_ship_x < SI_SHIP_MAX_X)
     si_ship_x++;
-  if ((si_fire_request || (held & (SI_HELD_A | SI_HELD_UP))) &&
-      !si_shot.active) {
+  if (si_fire_request)
+    si_fire_held = 1;
+  else if (!(held & SI_HELD_A))
+    si_fire_held = 0;
+  if ((si_fire_request || si_fire_held) && !si_shot.active) {
     si_shot.x = si_ship_x + SI_SHIP_W / 2;
     si_shot.y = SI_SHIP_Y - SI_SHOT_H;
     si_shot.active = 1;
@@ -529,7 +536,8 @@ static void si_draw_shield(int s) {
   for (int y = 0; y < SI_SHIELD_H; y++)
     for (int x = 0; x < SI_SHIELD_W; x++) {
       int px = si_shield_x(s) + x, py = SI_SHIELD_Y + y, i = y * SI_SHIELD_W + x;
-      uint16_t c = si_shield_solid(s, i) ? siBunker[i] : siField[py * 64 + px];
+      uint16_t c =
+          si_shield_solid(s, i) ? siBunker[i] : bg_image_pixel(&siField, px, py);
       hub75_draw_pixel(LAYER_BG, (uint8_t)px, (uint8_t)py, c);
     }
 }
@@ -710,7 +718,7 @@ static void si_draw_changes(void) {
 }
 
 static void si_draw_all(void) {
-  draw_background(siField);
+  draw_bg_image(&siField);
   for (int s = 0; s < SI_SHIELDS; s++) {
     si_draw_shield(s);
     si_shield_dirty[s] = 0;
@@ -733,6 +741,7 @@ void si_init(GameMode mode) {
   si_steps = 0;
   si_alien_shot_timer = 0;
   si_fire_request = 0;
+  si_fire_held = 0;
   si_elapsed_ms = 0;
   si_rng ^= (uint32_t)milliseconds(); /* otra partida, otro azar */
   if (si_rng == 0)
@@ -750,7 +759,6 @@ int si_input(int key) {
   case BTN_B: /* como en Pong: B vuelve al menu de modos */
     return GAME_EXIT_MODE;
   case BTN_A:
-  case BTN_UP:
     si_fire_request = 1; /* por si se suelta antes del siguiente paso */
     break;
   }
@@ -798,25 +806,25 @@ void si_render(void) {
   }
 }
 
+/* draw_bg_image pinta toda la capa de fondo: no hace falta limpiarla antes. */
 void si_mode_menu(void) {
-  cleanLayer(LAYER_BG);
   cleanLayer(LAYER_SPRITE);
-  draw_background(siMenu);
+  draw_bg_image(&siMenu);
 }
 
 void si_pause(void) {
   /* La pausa limpia las dos capas: al volver se redibuja todo. */
   si_needs_full_render = 1;
-  cleanLayer(LAYER_BG);
+  si_fire_request = 0; /* al volver hay que apretar A otra vez para disparar */
+  si_fire_held = 0;
   cleanLayer(LAYER_SPRITE);
-  draw_background(siPause); /* A RESUME, B QUIT */
+  draw_bg_image(&siPause); /* A RESUME, B QUIT */
 }
 
 void si_over(void) {
   char score[12] = "SCORE ";
   font3x5_append_number(score, (uint16_t)si_score);
-  cleanLayer(LAYER_BG);
   cleanLayer(LAYER_SPRITE);
-  draw_background(siGameOver); /* A RETRY, B QUIT */
+  draw_bg_image(&siGameOver); /* A RETRY, B QUIT */
   text_draw_centered(LAYER_SPRITE, SI_SCORE_BAND_Y, score, COLOR_WHITE, 1);
 }

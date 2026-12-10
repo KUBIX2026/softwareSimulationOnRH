@@ -64,7 +64,7 @@ static void draw_board(void) {
             TETRIS_COLUMNAS * TETRIS_CELL + 2, TETRIS_FILAS * TETRIS_CELL + 2,
             0x333);
   fill_rect(LAYER_BG, TETRIS_BOARD_X, TETRIS_BOARD_Y,
-            TETRIS_COLUMNAS * TETRIS_CELL, TETRIS_FILAS * TETRIS_CELL, 0x001);
+            TETRIS_COLUMNAS * TETRIS_CELL, TETRIS_FILAS * TETRIS_CELL, COLOR_BLACK);
 
   for (row = 0; row < TETRIS_FILAS; row++)
     for (col = 0; col < TETRIS_COLUMNAS; col++) {
@@ -160,7 +160,7 @@ static void draw_shared_game(void) {
   cleanLayer(LAYER_SPRITE);
   fill_rect(LAYER_BG, 0, 0, 64, 64, COLOR_BLACK);
   fill_rect(LAYER_BG, 0, 1, 50, 62, 0x333);
-  fill_rect(LAYER_BG, 1, TETRIS_MULTI_BOARD_Y, 48, 60, 0x001);
+  fill_rect(LAYER_BG, 1, TETRIS_MULTI_BOARD_Y, 48, 60, COLOR_BLACK);
   fill_rect(LAYER_BG, 24, TETRIS_MULTI_BOARD_Y, 1, 60, 0x333);
   draw_state_board(&tetris, TETRIS_MULTI_P1_X);
   draw_state_board(&tetris_p2, TETRIS_MULTI_P2_X);
@@ -242,9 +242,8 @@ void tetris_render(void) {
 
 void tetris_pause(void) {
   /* Reuse Pong's exact pause artwork and text. */
-  cleanLayer(LAYER_BG);
   cleanLayer(LAYER_SPRITE);
-  draw_background(pongPause);
+  draw_bg_image(&pongPause);
 }
 
 void tetris_game_over(void) {
