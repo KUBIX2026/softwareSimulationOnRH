@@ -91,6 +91,7 @@ static int si_lives;
 static int si_score;
 static SiShot si_shot;
 static int si_fire_request; /* A se presiono desde el ultimo paso */
+static int si_fire_held;    /* A sigue mantenido desde una pulsacion real */
 static SiFormation si_aliens;
 static SiShot si_alien_shots[SI_ALIEN_SHOTS];
 static int si_alien_shot_timer;
@@ -317,14 +318,15 @@ static void si_move_shot(void) {
 }
 
 /* Botones presionados ahora, tal como los guarda el hardware del mando en su
- * registro (nes_top.v): bit 0 A, 4 arriba, 6 izquierda, 7 derecha. */
+ * registro (nes_top.v): bit 0 A, 6 izquierda, 7 derecha. */
 #define SI_HELD_A 0x01
-#define SI_HELD_UP 0x10
 #define SI_HELD_LEFT 0x40
 #define SI_HELD_RIGHT 0x80
 
-/* Lee el mando: izquierda/derecha mantenidas mueven 1 px por paso y A (o
- * arriba) mantenido dispara. Un solo disparo de la nave a la vez. */
+/* Lee el mando: izquierda/derecha mantenidas mueven 1 px por paso y A dispara.
+ * Mantener A sigue disparando, pero solo despues de una pulsacion real (la
+ * que llega a si_input): si el mando marca A como presionado sin que nadie lo
+ * toque, la nave no dispara sola. Un solo disparo de la nave a la vez. */
 static void si_update_ship(void) {
   uint32_t held = IO_IN(IO_BUTTONS);
   int left = (held & SI_HELD_LEFT) != 0, right = (held & SI_HELD_RIGHT) != 0;
@@ -332,8 +334,11 @@ static void si_update_ship(void) {
     si_ship_x--;
   if (right && !left && si_ship_x < SI_SHIP_MAX_X)
     si_ship_x++;
-  if ((si_fire_request || (held & (SI_HELD_A | SI_HELD_UP))) &&
-      !si_shot.active) {
+  if (si_fire_request)
+    si_fire_held = 1;
+  else if (!(held & SI_HELD_A))
+    si_fire_held = 0;
+  if ((si_fire_request || si_fire_held) && !si_shot.active) {
     si_shot.x = si_ship_x + SI_SHIP_W / 2;
     si_shot.y = SI_SHIP_Y - SI_SHOT_H;
     si_shot.active = 1;
@@ -736,6 +741,7 @@ void si_init(GameMode mode) {
   si_steps = 0;
   si_alien_shot_timer = 0;
   si_fire_request = 0;
+  si_fire_held = 0;
   si_elapsed_ms = 0;
   si_rng ^= (uint32_t)milliseconds(); /* otra partida, otro azar */
   if (si_rng == 0)
@@ -753,7 +759,6 @@ int si_input(int key) {
   case BTN_B: /* como en Pong: B vuelve al menu de modos */
     return GAME_EXIT_MODE;
   case BTN_A:
-  case BTN_UP:
     si_fire_request = 1; /* por si se suelta antes del siguiente paso */
     break;
   }
@@ -810,6 +815,8 @@ void si_mode_menu(void) {
 void si_pause(void) {
   /* La pausa limpia las dos capas: al volver se redibuja todo. */
   si_needs_full_render = 1;
+  si_fire_request = 0; /* al volver hay que apretar A otra vez para disparar */
+  si_fire_held = 0;
   cleanLayer(LAYER_SPRITE);
   draw_bg_image(&siPause); /* A RESUME, B QUIT */
 }
