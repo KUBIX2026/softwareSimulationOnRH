@@ -262,7 +262,7 @@ void pong_mode_menu(void) {
 }
 
 static void draw_court(void) {
-  fill_rect(LAYER_BG, 0, 0, PONG_WIDTH, PONG_HEIGHT, 0x001);
+  fill_rect(LAYER_BG, 0, 0, PONG_WIDTH, PONG_HEIGHT, COLOR_BLACK);
   for (int y = 0; y < PONG_HEIGHT; y += 4)
     fill_rect(LAYER_BG, PONG_WIDTH / 2, y, 1, 2, COLOR_WHITE);
 }
