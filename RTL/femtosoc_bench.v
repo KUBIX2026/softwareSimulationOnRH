@@ -33,6 +33,9 @@ module femtoRV32_bench(
   wire nes_latch, nes_clock,
   wire nes_data = 1'b1,
 `endif
+`ifdef NRV_IO_PS2
+  input [7:0] ps2_buttons,
+`endif
 
 `ifdef NRV_IO_UART
     output TXD,
@@ -111,6 +114,9 @@ femtosoc uut (
   .nes_latch(nes_latch),
   .nes_clock(nes_clock),
   .nes_data(nes_data),
+`endif
+`ifdef NRV_IO_PS2
+  .ps2_buttons(ps2_buttons),
 `endif
 
 `ifdef NRV_IO_UART

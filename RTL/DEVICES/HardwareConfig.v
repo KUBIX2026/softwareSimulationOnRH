@@ -36,8 +36,11 @@ localparam NRV_DEVICES = 0
    | (1 << IO_MAPPED_SPI_FLASH_bit) 			 
 `endif			    
 `ifdef NRV_IO_BUTTONS
-   | (1 << IO_BUTTONS_bit) 			 			 			 
-`endif 
+   | (1 << IO_BUTTONS_bit)
+`endif
+`ifdef NRV_IO_PS2
+   | (1 << IO_PS2_bit)
+`endif
 ;
    
    assign rdata = sel_memory  ? `NRV_RAM  :

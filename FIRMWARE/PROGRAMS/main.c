@@ -11,7 +11,235 @@
 #include "games/spaceInvaders.c"
 #include "games/spaceInvaders.h"
 #include "include/hub75.h"
+#include "include/text.h"
 #include <stdint.h>
+
+#ifdef SCORES_USE_EEPROM
+#include "include/i2_eeprom.h"
+#endif
+
+#define SCORE_TOP_N 5
+#define SCORE_NAME_LEN 3
+#define SCORE_GAME_COUNT 3
+#define SCORE_EEPROM_MAGIC 0x53u
+#define SCORE_EEPROM_VERSION 1u
+#define SCORE_EEPROM_BASE 0x0000u
+#define SCORE_EEPROM_HEADER_SIZE 2u
+#define SCORE_EEPROM_ENTRY_SIZE 8u
+
+enum {
+  SCORE_GAME_TETRIS = 0,
+  SCORE_GAME_SNAKE = 1,
+  SCORE_GAME_SPACE_INVADERS = 2
+};
+
+typedef struct {
+  char name[SCORE_NAME_LEN];
+  uint32_t score;
+} ScoreEntry;
+
+static ScoreEntry score_table[SCORE_GAME_COUNT][SCORE_TOP_N];
+static uint8_t scores_ready = 0;
+static uint8_t showing_scores = 0;
+static uint8_t entering_score_name = 0;
+static uint8_t score_name_cursor = 0;
+static char pending_score_name[SCORE_NAME_LEN];
+static uint32_t pending_score_value = 0;
+static int pending_score_game = -1;
+static uint8_t tetris_new_score = 0;
+static uint8_t tetris_restart_prompt = 0;
+
+extern int8_t gameIndex;
+extern GameMode selectedMode;
+
+static int score_game_id(int game) {
+  switch (game) {
+  case TETRIS:
+    return SCORE_GAME_TETRIS;
+  case SNAKE:
+    return SCORE_GAME_SNAKE;
+  case SPACE_INVADERS:
+    return SCORE_GAME_SPACE_INVADERS;
+  default:
+    return -1;
+  }
+}
+
+static void score_set_empty(void) {
+  for (int game = 0; game < SCORE_GAME_COUNT; game++)
+    for (int row = 0; row < SCORE_TOP_N; row++) {
+      score_table[game][row].name[0] = '-';
+      score_table[game][row].name[1] = '-';
+      score_table[game][row].name[2] = '-';
+      score_table[game][row].score = 0;
+    }
+}
+
+static uint32_t score_eeprom_offset(int game, int row) {
+  return SCORE_EEPROM_BASE + SCORE_EEPROM_HEADER_SIZE +
+         ((uint32_t)game * SCORE_TOP_N + (uint32_t)row) *
+             SCORE_EEPROM_ENTRY_SIZE;
+}
+
+static void score_encode_entry(const ScoreEntry *entry, uint8_t bytes[8]) {
+  bytes[0] = (uint8_t)entry->name[0];
+  bytes[1] = (uint8_t)entry->name[1];
+  bytes[2] = (uint8_t)entry->name[2];
+  bytes[3] = (uint8_t)(entry->score >> 24);
+  bytes[4] = (uint8_t)(entry->score >> 16);
+  bytes[5] = (uint8_t)(entry->score >> 8);
+  bytes[6] = (uint8_t)entry->score;
+  bytes[7] = 0;
+}
+
+static void score_decode_entry(ScoreEntry *entry, const uint8_t bytes[8]) {
+  entry->name[0] = (char)bytes[0];
+  entry->name[1] = (char)bytes[1];
+  entry->name[2] = (char)bytes[2];
+  entry->score = ((uint32_t)bytes[3] << 24) |
+                 ((uint32_t)bytes[4] << 16) |
+                 ((uint32_t)bytes[5] << 8) | (uint32_t)bytes[6];
+}
+
+static void score_load(void) {
+  score_set_empty();
+#ifdef SCORES_USE_EEPROM
+  uint8_t header[2];
+  if (i2c_init(27000000u) == HW_I2C_OK &&
+      eeprom_read_block(SCORE_EEPROM_BASE, header, sizeof(header)) == HW_I2C_OK &&
+      header[0] == SCORE_EEPROM_MAGIC && header[1] == SCORE_EEPROM_VERSION) {
+    uint8_t bytes[8];
+    for (int game = 0; game < SCORE_GAME_COUNT; game++)
+      for (int row = 0; row < SCORE_TOP_N; row++)
+        if (eeprom_read_block((uint16_t)score_eeprom_offset(game, row),
+                              bytes, sizeof(bytes)) == HW_I2C_OK)
+          score_decode_entry(&score_table[game][row], bytes);
+  }
+#endif
+  scores_ready = 1;
+}
+
+static void score_save(void) {
+#ifdef SCORES_USE_EEPROM
+  uint8_t header[2] = {SCORE_EEPROM_MAGIC, SCORE_EEPROM_VERSION};
+  uint8_t bytes[8];
+  if (eeprom_write_block(SCORE_EEPROM_BASE, header, sizeof(header)) != HW_I2C_OK)
+    return;
+  for (int game = 0; game < SCORE_GAME_COUNT; game++)
+    for (int row = 0; row < SCORE_TOP_N; row++) {
+      score_encode_entry(&score_table[game][row], bytes);
+      if (eeprom_write_block((uint16_t)score_eeprom_offset(game, row), bytes,
+                             sizeof(bytes)) != HW_I2C_OK)
+        return;
+    }
+#endif
+}
+
+static int score_qualifies(int game, uint32_t score) {
+  if (game < 0 || game >= SCORE_GAME_COUNT)
+    return 0;
+  return score > score_table[game][SCORE_TOP_N - 1].score;
+}
+
+static void score_submit(int game, const char name[SCORE_NAME_LEN],
+                         uint32_t score) {
+  if (game < 0 || game >= SCORE_GAME_COUNT)
+    return;
+  int row = SCORE_TOP_N - 1;
+  while (row > 0 && score_table[game][row - 1].score < score) {
+    score_table[game][row] = score_table[game][row - 1];
+    row--;
+  }
+  for (int i = 0; i < SCORE_NAME_LEN; i++)
+    score_table[game][row].name[i] = name[i];
+  score_table[game][row].score = score;
+  score_save();
+}
+
+static void score_append_fixed_number(char *text, uint32_t value) {
+  static const uint32_t powers[5] = {10000, 1000, 100, 10, 1};
+  for (int i = 0; i < 5; i++) {
+    char digit = '0';
+    while (value >= powers[i]) {
+      value -= powers[i];
+      digit++;
+    }
+    *text++ = digit;
+  }
+  *text = 0;
+}
+
+static void draw_score_screen(void) {
+  int game = score_game_id(gameIndex);
+  char line[11];
+  const int first_x = (64 - (9 * (FONT3X5_W + 1) - 1)) / 2;
+  cleanLayer(LAYER_BG);
+  cleanLayer(LAYER_SPRITE);
+  fill_rect(LAYER_BG, 0, 0, 64, 64, COLOR_BLACK);
+  if (game < 0)
+    return;
+  for (int row = 0; row < SCORE_TOP_N; row++) {
+    int y = 5 + row * 11;
+    line[0] = score_table[game][row].name[0];
+    line[1] = score_table[game][row].name[1];
+    line[2] = score_table[game][row].name[2];
+    line[3] = ' ';
+    score_append_fixed_number(&line[4], score_table[game][row].score);
+    text_draw(LAYER_SPRITE, first_x, y, line, COLOR_WHITE, 1);
+    for (int i = 0; i < SCORE_NAME_LEN; i++)
+      if (line[i] == '-')
+        fill_rect(LAYER_SPRITE, first_x + i * (FONT3X5_W + 1), y + 2, 3, 1,
+                  COLOR_WHITE);
+  }
+}
+
+static void draw_score_name_entry(void) {
+  char line[4] = {pending_score_name[0], pending_score_name[1],
+                  pending_score_name[2], 0};
+  cleanLayer(LAYER_BG);
+  cleanLayer(LAYER_SPRITE);
+  fill_rect(LAYER_BG, 0, 0, 64, 64, COLOR_BLACK);
+  text_draw_centered(LAYER_SPRITE, 8, "NAME", COLOR_WHITE, 1);
+  text_draw_centered(LAYER_SPRITE, 27, line, COLOR_WHITE, 2);
+  int name_x = (64 - font3x5_width(line) * 2) / 2;
+  fill_rect(LAYER_SPRITE, name_x + score_name_cursor * 8, 40, 6, 2,
+            COLOR_WHITE);
+  text_draw_centered(LAYER_SPRITE, 50, "A OK B CANCEL", COLOR_WHITE, 1);
+}
+
+static int game_score_value(int game, uint32_t *score) {
+  switch (game) {
+  case TETRIS:
+    *score = tetris_get_score();
+    return 1;
+  case SNAKE:
+    *score = snake_get_score();
+    return 1;
+  case SPACE_INVADERS:
+    *score = si_get_score();
+    return 1;
+  default:
+    return 0;
+  }
+}
+
+static void prepare_game_score(void) {
+  uint32_t score = 0;
+  int game = score_game_id(gameIndex);
+  pending_score_game = -1;
+  entering_score_name = 0;
+  tetris_new_score = 0;
+  if (selectedMode != SINGLE || game < 0 ||
+      !game_score_value(gameIndex, &score) || !score_qualifies(game, score))
+    return;
+  pending_score_game = game;
+  pending_score_value = score;
+  pending_score_name[0] = 'A';
+  pending_score_name[1] = 'A';
+  pending_score_name[2] = 'A';
+  score_name_cursor = 0;
+  entering_score_name = 1;
+}
 
 #define GAMES_COUNT 6
 #define BTN_COUNT 8
@@ -35,7 +263,7 @@ static const GameOps games[GAMES_COUNT] = {
               pong_pause, pong_game_over},
 };
 
-int8_t gameIndex = 0;
+int8_t gameIndex = TETRIS;
 int8_t modeIndex = 0;
 GameMode selectedMode = SINGLE;
 uint8_t dirty = 1;
@@ -81,9 +309,11 @@ static void enqueue_held(uint8_t cur) {
 
 void __attribute__((interrupt)) isr(void) {
   static uint8_t prev = 0;
-  uint8_t p = (uint8_t)(IO_IN(IO_BUTTONS) & 0xFF);
+  uint8_t nes = (uint8_t)(NES_DATA & 0xFF);
+  uint8_t ps2 = (uint8_t)(PS2_DATA & 0xFF);
 
-  enqueue_rising(p, &prev);
+  pong_set_controller_state(nes, ps2);
+  enqueue_rising(nes, &prev);
 }
 
 static int key_pop(void) {
@@ -104,7 +334,10 @@ static void poll_held(void) {
   if (now < next_repeat_ms)
     return;
   next_repeat_ms = now + 40;
-  enqueue_held((uint8_t)(IO_IN(IO_BUTTONS) & 0xFF));
+  uint8_t nes = (uint8_t)(NES_DATA & 0xFF);
+  uint8_t ps2 = (uint8_t)(PS2_DATA & 0xFF);
+  pong_set_controller_state(nes, ps2);
+  enqueue_held(nes);
 }
 
 static const uint16_t *menu_asset_for(int index) {
@@ -140,6 +373,9 @@ static void apply_game_status(int status) {
     enter_screen(PAUSE);
     break;
   case GAME_REQ_OVER:
+    if (gameIndex == TETRIS)
+      tetris_restart_prompt = 0;
+    prepare_game_score();
     game_inited = 0;
     enter_screen(GAME_OVER);
     break;
@@ -203,6 +439,15 @@ static void handle_key(int key) {
     break;
 
   case MODE_SELECTOR:
+    if (showing_scores) {
+      if (key == BTN_B || key == BTN_START) {
+        showing_scores = 0;
+        clearLayers();
+        bg_menu = 0;
+        dirty = 1;
+      }
+      break;
+    }
     switch (key) {
     case BTN_UP:
       modeIndex = (modeIndex + NUM_MODES - 1) % NUM_MODES;
@@ -211,6 +456,12 @@ static void handle_key(int key) {
     case BTN_DOWN:
       modeIndex = (modeIndex + 1) % NUM_MODES;
       dirty = 1;
+      break;
+    case BTN_START:
+      if (score_game_id(gameIndex) >= 0) {
+        showing_scores = 1;
+        dirty = 1;
+      }
       break;
     case BTN_A:
       selectedMode = (GameMode)modeIndex;
@@ -248,13 +499,55 @@ static void handle_key(int key) {
     break;
 
   case GAME_OVER:
+    if (entering_score_name) {
+      if (key == BTN_UP) {
+        pending_score_name[score_name_cursor]++;
+        if (pending_score_name[score_name_cursor] > 'Z')
+          pending_score_name[score_name_cursor] = 'A';
+        dirty = 1;
+      } else if (key == BTN_DOWN) {
+        if (pending_score_name[score_name_cursor] <= 'A')
+          pending_score_name[score_name_cursor] = 'Z';
+        else
+          pending_score_name[score_name_cursor]--;
+        dirty = 1;
+      } else if (key == BTN_LEFT) {
+        if (score_name_cursor > 0)
+          score_name_cursor--;
+        dirty = 1;
+      } else if (key == BTN_RIGHT) {
+        if (score_name_cursor + 1 < SCORE_NAME_LEN)
+          score_name_cursor++;
+        dirty = 1;
+      } else if (key == BTN_A) {
+        score_submit(pending_score_game, pending_score_name,
+                     pending_score_value);
+        entering_score_name = 0;
+        tetris_new_score = pending_score_game == SCORE_GAME_TETRIS;
+        pending_score_game = -1;
+        dirty = 1;
+      } else if (key == BTN_B) {
+        entering_score_name = 0;
+        dirty = 1;
+      }
+      break;
+    }
     switch (key) {
     case BTN_A:
+      if (gameIndex == TETRIS && !tetris_restart_prompt) {
+        tetris_restart_prompt = 1;
+        dirty = 1;
+        break;
+      }
       game_inited = 0;
+      tetris_new_score = 0;
+      tetris_restart_prompt = 0;
       enter_screen(GAME);
       break;
     case BTN_B:
       game_inited = 0;
+      tetris_new_score = 0;
+      tetris_restart_prompt = 0;
       enter_screen(MODE_SELECTOR);
       break;
     }
@@ -278,6 +571,10 @@ static void handle_time(void) {
   next_ms = now + (gameIndex == TETRIS ? TETRIS_TICK_MS : GAME_TICK_MS);
 
   dirty = 1;
+  uint8_t nes_buttons = (uint8_t)(NES_DATA & 0xFF);
+  uint8_t ps2_buttons = (uint8_t)(PS2_DATA & 0xFF);
+  pong_set_controller_state(nes_buttons, ps2_buttons);
+  tetris_set_controller_state(nes_buttons, ps2_buttons);
   apply_game_status(games[gameIndex].tick());
 }
 
@@ -302,6 +599,10 @@ void render(void) {
   }
 
   case MODE_SELECTOR: {
+    if (showing_scores) {
+      draw_score_screen();
+      break;
+    }
     /* Todos los menus usan las mismas filas que Pong. */
     const int mode_row_y[NUM_MODES] = {32, 41, 50};
     static int8_t old_arrow_y = 32;
@@ -336,9 +637,19 @@ void render(void) {
     break;
 
   case GAME_OVER:
-    if (gameIndex >= 0 && gameIndex < GAMES_COUNT &&
-        games[gameIndex].draw_over) {
-      games[gameIndex].draw_over();
+    if (entering_score_name) {
+      draw_score_name_entry();
+    } else if (tetris_restart_prompt && gameIndex == TETRIS) {
+      /* Keep the finished board visible and place the restart prompt over it. */
+      tetris_render();
+      draw_asset(LAYER_SPRITE, 14, 20, 36, 25, PressAtoRestart);
+    } else {
+      if (gameIndex >= 0 && gameIndex < GAMES_COUNT &&
+          games[gameIndex].draw_over) {
+        games[gameIndex].draw_over();
+      }
+      if (tetris_new_score && gameIndex == TETRIS)
+        text_draw_centered(LAYER_SPRITE, 6, "NEW", COLOR_YELLOW, 1);
     }
     break;
 
@@ -352,6 +663,8 @@ int main(void) {
   asm volatile("csrw mtvec, %0" ::"r"(isr));
   asm volatile("csrsi mstatus, 8");
 
+  if (!scores_ready)
+    score_load();
   clearLayers();
   render();
 

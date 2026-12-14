@@ -4,6 +4,7 @@
 `define NRV_IO_HUB75      
 `define NRV_MAPPED_SPI_FLASH // SPI flash mapped in address space. Can be used with MINIRV32 to run code from SPI flash.
 `define NRV_IO_BUTTONS
+`define NRV_IO_PS2
 
 /************************* Processor configuration ******************************************************************/
 
