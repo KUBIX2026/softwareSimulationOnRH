@@ -724,6 +724,10 @@ static void si_draw_all(void) {
 
 /* ------------------------------------------------------ funciones GameOps */
 
+uint32_t si_get_score(void) {
+  return (uint32_t)si_score;
+}
+
 void si_init(GameMode mode) {
   (void)mode; /* todos los modos se juegan como 1 PLAYER por ahora */
   si_wave = 1;

@@ -9,9 +9,9 @@
 
 namespace {
 
-// Control NES emulado con el teclado del PC. El orden de los bits es el del
-// mando (y el de nes_top.v): 0 A, 1 B, 2 Select, 3 Start, 4 arriba,
-// 5 abajo, 6 izquierda, 7 derecha.
+// Primer control virtual (NES). El orden de los bits es el del mando
+// (y el de nes_top.v): 0 A, 1 B, 2 Select, 3 Start, 4 arriba, 5 abajo,
+// 6 izquierda, 7 derecha.
 struct KeyBinding {
   int glfw_key;
   int nes_bit;
@@ -22,6 +22,16 @@ constexpr KeyBinding kBindings[] = {
     {GLFW_KEY_X, 1},           // B
     {GLFW_KEY_RIGHT_SHIFT, 2}, // Select
     {GLFW_KEY_ENTER, 3},       // Start
+    {GLFW_KEY_W, 4},
+    {GLFW_KEY_S, 5},
+    {GLFW_KEY_A, 6},
+    {GLFW_KEY_D, 7},
+};
+
+constexpr KeyBinding kPs2Bindings[] = {
+    {GLFW_KEY_KP_7, 0}, // A
+    {GLFW_KEY_KP_9, 1}, // B
+    {GLFW_KEY_KP_5, 3}, // Start
     {GLFW_KEY_UP, 4},
     {GLFW_KEY_DOWN, 5},
     {GLFW_KEY_LEFT, 6},
@@ -51,6 +61,17 @@ private:
   uint8_t prev_clock_ = 0;
 };
 
+class Ps2Pad {
+public:
+  uint8_t state(const HUB75 &screen) const {
+    uint8_t buttons = 0;
+    for (const auto &b : kPs2Bindings)
+      if (screen.isKeyPressed(b.glfw_key))
+        buttons |= (uint8_t)(1u << b.nes_bit);
+    return buttons;
+  }
+};
+
 } // namespace
 
 int main(int argc, char **argv, char **env) {
@@ -65,14 +86,17 @@ int main(int argc, char **argv, char **env) {
       top->r0, top->g0, top->b0,
       top->r1, top->g1, top->b1,
       top->addr, top->clk_out, top->latch, top->oe);
-  NesPad pad;
+  NesPad nes_pad;
+  Ps2Pad ps2_pad;
 
   top->pclk = 0;
   top->nes_data = 1; // nada presionado
+  top->ps2_buttons = 0;
   top->eval();
 
   while (!Verilated::gotFinish() && !screen.shouldClose()) {
-    top->nes_data = pad.data(top->nes_latch, top->nes_clock, screen);
+    top->nes_data = nes_pad.data(top->nes_latch, top->nes_clock, screen);
+    top->ps2_buttons = ps2_pad.state(screen);
 
     screen.eval();
     top->pclk = !top->pclk;

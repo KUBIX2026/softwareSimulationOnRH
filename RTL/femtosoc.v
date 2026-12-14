@@ -16,6 +16,7 @@
 `include "DEVICES/uart.v"           // The UART (serial port over USB)
 `include "DEVICES/MappedSPIFlash.v" // Idem, but mapped in memory
 `include "DEVICES/Buttons.v"        // Driver for the buttons
+`include "DEVICES/ControllerState.v" // Simulator PS/2 state register
 `include "DEVICES/HardwareConfig.v" // Constant registers to query hardware config.
 // nes
 `include "DEVICES/nes/nes_bit_counter.v"
@@ -57,6 +58,9 @@ module femtosoc(
   output nes_latch,
   output nes_clock,
   input nes_data,
+`endif
+`ifdef NRV_IO_PS2
+  input [7:0] ps2_buttons,
 `endif
 
 `ifdef NRV_IO_HUB75
@@ -394,6 +398,15 @@ HardwareConfig hwconfig(
   );
 `endif
    
+`ifdef NRV_IO_PS2
+   wire [31:0] ps2_rdata;
+   ControllerState ps2_state(
+      .sel     (io_word_address[IO_PS2_bit]),
+      .buttons (ps2_buttons),
+      .rdata   (ps2_rdata)
+   );
+`endif
+
 /************** io_rdata, io_rbusy and io_wbusy signals *************/
 
 /*
@@ -409,6 +422,9 @@ always @(posedge clk) begin
 `endif	    
 `ifdef NRV_IO_BUTTONS
 	    | nes_rdata
+`endif
+`ifdef NRV_IO_PS2
+            | ps2_rdata
 `endif
 	    ;
 end
